@@ -3,7 +3,8 @@
  * Plugin Name: FAQ
  * Plugin URI: https://github.com/nonatech-uk/wp-faq
  * Description: Manage and display FAQs with Meilisearch integration
- * Version: 1.0.0
+ * Version: 1.2.2
+ * Update URI: https://github.com/nonatech-uk/wp-faq
  * Author: NonaTech Services Ltd
  * License: GPL v2 or later
  * Text Domain: faq
@@ -13,7 +14,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('PARISH_FAQ_VERSION', '1.2.1');
+define('PARISH_FAQ_VERSION', '1.2.2');
 define('PARISH_FAQ_PLUGIN_DIR', plugin_dir_path(__FILE__));
 define('PARISH_FAQ_PLUGIN_URL', plugin_dir_url(__FILE__));
 
@@ -43,6 +44,7 @@ function parish_faq_activate() {
 register_activation_hook(__FILE__, 'parish_faq_activate');
 
 function parish_faq_deactivate() {
+    wp_clear_scheduled_hook('parish_faq_daily_sync');
     flush_rewrite_rules();
 }
 register_deactivation_hook(__FILE__, 'parish_faq_deactivate');

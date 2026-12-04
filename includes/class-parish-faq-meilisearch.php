@@ -42,13 +42,18 @@ class Parish_FAQ_Meilisearch {
             $post = get_post($post_id);
         }
 
-        // Only index published FAQs
-        if ($post->post_status !== 'publish' || $post->post_type !== 'parish_faq') {
+        if (!$post || $post->post_type !== 'parish_faq') {
             return;
         }
 
         $connection = $this->get_connection();
         if (empty($connection['url']) || empty($connection['key'])) {
+            return;
+        }
+
+        // Anything not published, or outside its start/end window, must not be searchable
+        if ($post->post_status !== 'publish' || !$this->is_in_date_window($post_id)) {
+            $this->delete_from_meilisearch($connection, 'faq_' . $post_id);
             return;
         }
 
@@ -66,6 +71,45 @@ class Parish_FAQ_Meilisearch {
         );
 
         $this->send_to_meilisearch($connection, $document);
+    }
+
+    /**
+     * Whether today falls inside the FAQ's optional start/end dates (Y-m-d)
+     */
+    private function is_in_date_window($post_id) {
+        $today = current_time('Y-m-d');
+        $start = get_post_meta($post_id, '_parish_faq_start_date', true);
+        $end = get_post_meta($post_id, '_parish_faq_end_date', true);
+        if ($start && $today < $start) {
+            return false;
+        }
+        if ($end && $today > $end) {
+            return false;
+        }
+        return true;
+    }
+
+    /**
+     * Status changes (publish -> draft/private/pending etc.) re-evaluate indexing
+     */
+    public function on_status_change($new_status, $old_status, $post) {
+        if ($post->post_type === 'parish_faq' && $new_status !== $old_status) {
+            $this->index_faq($post->ID, $post);
+        }
+    }
+
+    /**
+     * Daily: re-evaluate every FAQ so start/end dates take effect in search
+     */
+    public function daily_sync() {
+        $faqs = get_posts(array(
+            'post_type'      => 'parish_faq',
+            'post_status'    => array('publish', 'draft', 'pending', 'private', 'future'),
+            'posts_per_page' => -1,
+        ));
+        foreach ($faqs as $faq) {
+            $this->index_faq($faq->ID, $faq);
+        }
     }
 
     /**

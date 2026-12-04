@@ -42,6 +42,13 @@ class Parish_FAQ {
         add_action('save_post_parish_faq', array($this->meilisearch, 'index_faq'), 20, 2);
         add_action('before_delete_post', array($this->meilisearch, 'delete_faq'));
         add_action('trashed_post', array($this->meilisearch, 'delete_faq'));
+        add_action('transition_post_status', array($this->meilisearch, 'on_status_change'), 20, 3);
+        add_action('parish_faq_daily_sync', array($this->meilisearch, 'daily_sync'));
+        add_action('init', function() {
+            if (!wp_next_scheduled('parish_faq_daily_sync')) {
+                wp_schedule_event(strtotime('tomorrow 00:15'), 'daily', 'parish_faq_daily_sync');
+            }
+        });
     }
 
     /**
@@ -300,7 +307,24 @@ class Parish_FAQ {
     /**
      * Render the FAQ shortcode
      */
+    /**
+     * Re-entrancy guard: an item whose content contains this shortcode would
+     * otherwise render the list inside itself forever (fatal error / 500).
+     */
     public function render_faq_shortcode($atts) {
+        static $depth = 0;
+        if ($depth > 0) {
+            return '';
+        }
+        $depth++;
+        try {
+            return $this->render_faq_shortcode_inner($atts);
+        } finally {
+            $depth--;
+        }
+    }
+
+    private function render_faq_shortcode_inner($atts) {
         $atts = shortcode_atts(array(
             'category'  => '',
             'tags'      => '',
